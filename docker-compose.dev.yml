@@ -1,0 +1,31 @@
+# Local-development override: publishes every service's port to localhost —
+# data-layer ports for host-run backend/frontend processes during active
+# development, plus backend/frontend ports themselves when running the full
+# stack via Docker instead. Never apply this file on the Proxmox deployment
+# — production compose (docker-compose.yml) keeps postgres/redis/minio
+# internal-only and reaches backend/frontend only through nginx-proxy.
+#
+# Host ports are offset from the standard 5432/6379 because a lot of dev
+# machines already run a native Postgres/Redis on the default ports — this
+# avoids silently connecting to the wrong server.
+services:
+  postgres:
+    ports:
+      - "5433:5432"
+
+  redis:
+    ports:
+      - "6380:6379"
+
+  minio:
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+
+  backend:
+    ports:
+      - "3001:3001"
+
+  frontend:
+    ports:
+      - "3000:3000"

@@ -1,0 +1,137 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-schultask}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB:-schultask}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - internal
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-schultask}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    volumes:
+      - redis_data:/data
+    networks:
+      - internal
+
+  minio:
+    image: quay.io/minio/minio
+    restart: unless-stopped
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
+    volumes:
+      - minio_data:/data
+    networks:
+      - internal
+
+  backend:
+    image: ghcr.io/abdulaziz-bd/schultask-backend:latest
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-schultask}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-schultask}
+      REDIS_URL: redis://redis:6379
+      JWT_SECRET: ${JWT_SECRET}
+      PORT: 3001
+      MINIO_ENDPOINT: minio
+      MINIO_PORT: 9000
+      MINIO_USE_SSL: "false"
+      MINIO_ACCESS_KEY: ${MINIO_ROOT_USER}
+      MINIO_SECRET_KEY: ${MINIO_ROOT_PASSWORD}
+      MINIO_BUCKET: schultask-thumbnails
+      FRONTEND_ORIGIN: ${FRONTEND_ORIGIN:-http://localhost:3000}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_started
+      minio:
+        condition: service_started
+    networks:
+      - internal
+      - proxy
+    labels:
+      - "VIRTUAL_HOST=${API_HOSTNAME:-api.localhost}"
+      - "LETSENCRYPT_HOST=${API_HOSTNAME:-api.localhost}"
+      - "VIRTUAL_PORT=3001"
+
+  # Talks to the backend only from the browser (NEXT_PUBLIC_API_URL, baked
+  # into the client bundle at image build time — see schultask-frontend's
+  # Dockerfile) — never server-to-server, so this only needs the `proxy`
+  # network to be reachable through nginx-proxy, not `internal`.
+  frontend:
+    image: ghcr.io/abdulaziz-bd/schultask-frontend:latest
+    restart: unless-stopped
+    networks:
+      - proxy
+    labels:
+      - "VIRTUAL_HOST=${APP_HOSTNAME:-app.localhost}"
+      - "LETSENCRYPT_HOST=${APP_HOSTNAME:-app.localhost}"
+      - "VIRTUAL_PORT=3000"
+
+  # --- Ingress (Phase 2) ---
+  # No published ports anywhere in this section: the Cloudflare Tunnel is
+  # outbound-only from cloudflared, so nothing here needs to accept inbound
+  # connections from the host network. Traffic path is:
+  #   internet -> Cloudflare edge -> cloudflared (outbound tunnel) ->
+  #   nginx-proxy:80 (proxy network) -> backend:3001 / frontend:3000 (proxy network)
+  nginx-proxy:
+    image: nginxproxy/nginx-proxy
+    restart: unless-stopped
+    volumes:
+      - certs:/etc/nginx/certs
+      - vhost:/etc/nginx/vhost.d
+      - html:/usr/share/nginx/html
+      - /var/run/docker.sock:/tmp/docker.sock:ro
+    networks:
+      - proxy
+
+  acme-companion:
+    image: nginxproxy/acme-companion
+    restart: unless-stopped
+    environment:
+      DEFAULT_EMAIL: ${ACME_EMAIL}
+      NGINX_PROXY_CONTAINER: nginx-proxy
+    volumes:
+      - certs:/etc/nginx/certs
+      - vhost:/etc/nginx/vhost.d
+      - html:/usr/share/nginx/html
+      - acme:/etc/acme.sh
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    networks:
+      - proxy
+    depends_on:
+      - nginx-proxy
+
+  cloudflared:
+    image: cloudflare/cloudflared
+    restart: unless-stopped
+    command: tunnel --no-autoupdate run --token ${CLOUDFLARE_TUNNEL_TOKEN}
+    networks:
+      - proxy
+    depends_on:
+      - nginx-proxy
+
+networks:
+  internal:
+  proxy:
+
+volumes:
+  postgres_data:
+  redis_data:
+  minio_data:
+  certs:
+  vhost:
+  html:
+  acme:
