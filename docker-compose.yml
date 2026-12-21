@@ -51,6 +51,8 @@ services:
       MINIO_SECRET_KEY: ${MINIO_ROOT_PASSWORD}
       MINIO_BUCKET: schultask-thumbnails
       FRONTEND_ORIGIN: ${FRONTEND_ORIGIN:-http://localhost:3000}
+      # Set to http://openserp:7070 together with COMPOSE_PROFILES=search to offer web search.
+      OPENSERP_URL: ${OPENSERP_URL:-}
     depends_on:
       postgres:
         condition: service_healthy
@@ -79,6 +81,21 @@ services:
       - "VIRTUAL_HOST=${APP_HOSTNAME:-app.localhost}"
       - "LETSENCRYPT_HOST=${APP_HOSTNAME:-app.localhost}"
       - "VIRTUAL_PORT=3000"
+
+  # Web search for the AI chat. Opt in with COMPOSE_PROFILES=search. Internal network only:
+  # it has no published port and no route from the proxy network, so only the backend can call it.
+  # The image is pinned by digest. A company still has to switch web search on in its settings.
+  openserp:
+    image: karust/openserp@sha256:725317b7c5ca781dc63eed58e08099e59b944e108761ecc29ac11fc936bb618f
+    profiles: ["search"]
+    restart: unless-stopped
+    command: ["serve", "-a", "0.0.0.0", "-p", "7070", "--timeout", "20", "--save_log=false"]
+    shm_size: 1gb
+    mem_limit: 1536m
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      - internal
 
   # --- Ingress (Phase 2) ---
   # No published ports anywhere in this section: the Cloudflare Tunnel is

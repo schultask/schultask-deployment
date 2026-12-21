@@ -15,6 +15,17 @@ docker compose -f docker-compose.yml -f docker-compose.dev.yml --env-file .env u
 
 Frontend: http://localhost:3000 · Backend health check: http://localhost:3001/health
 
+## Web search for the AI chat (optional)
+
+Off by default. To offer it, add these two lines to `.env` and restart:
+
+```
+COMPOSE_PROFILES=search
+OPENSERP_URL=http://openserp:7070
+```
+
+This starts the self-hosted OpenSERP container on the internal network. It has no published port. Each company must still switch web search on in its Data & privacy settings. Only short search words leave the server, and they go to DuckDuckGo.
+
 ## License
 
 MIT
