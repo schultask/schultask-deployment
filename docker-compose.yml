@@ -55,6 +55,9 @@ services:
       FRONTEND_ORIGIN: ${FRONTEND_ORIGIN:-http://localhost:3000}
       # Set to http://openserp:7070 together with COMPOSE_PROFILES=search to offer web search.
       OPENSERP_URL: ${OPENSERP_URL:-}
+      # Outgoing mail (invites, password resets, magic links). Required in production.
+      SMTP_URL: ${SMTP_URL:-}
+      MAIL_FROM: ${MAIL_FROM:-Schultask <no-reply@localhost>}
     depends_on:
       postgres:
         condition: service_healthy
