@@ -1,0 +1,19 @@
+# Optional: serve the app on the local network without the Cloudflare tunnel or nginx-proxy.
+# It publishes only the frontend and backend, on host ports you choose, so it does not collide with other projects.
+# Turn it on by adding this line to .env:  COMPOSE_FILE=docker-compose.yml:docker-compose.lan.yml
+# Then start only what is needed:  docker compose up -d postgres redis minio backend frontend
+# The database, Redis and MinIO stay internal and publish nothing.
+#
+# Set these in .env so the browser can reach the backend (replace HOST with the server address):
+#   FRONTEND_PORT=8480
+#   BACKEND_PORT=8481
+#   FRONTEND_ORIGIN=http://HOST:8480
+# The frontend image has the API address baked in when it is built. In the frontend repo, set the Actions variable
+# NEXT_PUBLIC_API_URL to http://HOST:8481 before the image is built.
+services:
+  backend:
+    ports:
+      - "${BACKEND_PORT:-8481}:3001"
+  frontend:
+    ports:
+      - "${FRONTEND_PORT:-8480}:3000"
