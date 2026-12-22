@@ -24,8 +24,10 @@ services:
     networks:
       - internal
 
+  # MinIO stopped publishing its community images (quay.io/minio/minio can no longer be pulled), so this is the
+  # Chainguard build of the same server. It runs as a non-root user and takes the same command.
   minio:
-    image: quay.io/minio/minio
+    image: cgr.dev/chainguard/minio:latest
     restart: unless-stopped
     command: server /data --console-address ":9001"
     environment:
