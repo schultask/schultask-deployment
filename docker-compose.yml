@@ -37,7 +37,7 @@ services:
       - internal
 
   backend:
-    image: ghcr.io/abdulaziz-bd/schultask-backend:latest
+    image: ghcr.io/schultask/schultask-backend:latest
     restart: unless-stopped
     environment:
       DATABASE_URL: postgresql://${POSTGRES_USER:-schultask}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-schultask}
@@ -73,7 +73,7 @@ services:
   # Dockerfile) — never server-to-server, so this only needs the `proxy`
   # network to be reachable through nginx-proxy, not `internal`.
   frontend:
-    image: ghcr.io/abdulaziz-bd/schultask-frontend:latest
+    image: ghcr.io/schultask/schultask-frontend:latest
     restart: unless-stopped
     networks:
       - proxy
