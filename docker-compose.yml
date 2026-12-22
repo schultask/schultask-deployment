@@ -58,6 +58,8 @@ services:
       # Outgoing mail (invites, password resets, magic links). Required in production.
       SMTP_URL: ${SMTP_URL:-}
       MAIL_FROM: ${MAIL_FROM:-Schultask <no-reply@localhost>}
+      # Where demo requests and seat requests are sent. The contact form refuses requests while this is empty.
+      SUPPORT_EMAIL: ${SUPPORT_EMAIL:-}
     depends_on:
       postgres:
         condition: service_healthy
