@@ -1,0 +1,125 @@
+name: Deploy
+
+# Runs on the self-hosted runner on the production server, in the clone of this repo that holds the real .env.
+# Triggers:
+#   - repository_dispatch "deploy", sent by the backend and frontend publish workflows after they push an image
+#   - manual run, optionally with an image tag (a commit sha) to deploy or roll back to
+# repository_dispatch only runs the copy of this file on the default branch.
+on:
+  repository_dispatch:
+    types: [deploy]
+  workflow_dispatch:
+    inputs:
+      backend_tag:
+        description: Backend image tag (latest, or a commit sha)
+        default: latest
+      frontend_tag:
+        description: Frontend image tag (latest, or a commit sha)
+        default: latest
+
+# One deploy at a time. A deploy waiting behind a running one is replaced by a newer one,
+# which is fine because every deploy pulls the newest images.
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: [self-hosted, linux, schultask-prod]
+    timeout-minutes: 15
+    env:
+      BACKEND_TAG: ${{ inputs.backend_tag || 'latest' }}
+      FRONTEND_TAG: ${{ inputs.frontend_tag || 'latest' }}
+      # Folder on the server with the clone of this repo and its .env. Set it under Settings > Variables > Actions.
+      DEPLOY_DIR: ${{ vars.DEPLOY_DIR }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Check setup
+        run: |
+          set -euo pipefail
+          test -n "$DEPLOY_DIR" || { echo "Set the DEPLOY_DIR variable"; exit 1; }
+          test -f "$DEPLOY_DIR/.env" || { echo "No .env in $DEPLOY_DIR"; exit 1; }
+
+      - name: Update compose files
+        run: |
+          set -euo pipefail
+          cd "$DEPLOY_DIR"
+          git fetch --quiet origin main
+          git merge --ff-only origin/main
+
+      - name: Remember the running images
+        run: |
+          set -euo pipefail
+          cd "$DEPLOY_DIR"
+          # Image ids, so a failed deploy can go back to what was running.
+          {
+            echo "PREV_BACKEND=$(docker compose images -q backend | head -n1)"
+            echo "PREV_FRONTEND=$(docker compose images -q frontend | head -n1)"
+          } >> "$GITHUB_ENV"
+
+      - name: Pull images
+        run: |
+          set -euo pipefail
+          cd "$DEPLOY_DIR"
+          docker compose pull backend frontend
+
+      - name: Start backend and wait until it is healthy
+        run: |
+          set -euo pipefail
+          cd "$DEPLOY_DIR"
+          # The backend applies database migrations on start, then serves /health.
+          docker compose up -d backend
+          for i in $(seq 1 30); do
+            if docker compose exec -T backend node -e "fetch('http://127.0.0.1:3001/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"; then
+              echo "Backend is healthy"
+              exit 0
+            fi
+            echo "Waiting for backend ($i/30)"
+            sleep 4
+          done
+          docker compose logs --tail 80 backend
+          exit 1
+
+      - name: Start frontend
+        run: |
+          set -euo pipefail
+          cd "$DEPLOY_DIR"
+          docker compose up -d frontend
+          sleep 5
+          test "$(docker compose ps --status running -q frontend | wc -l)" -ge 1 || { docker compose logs --tail 80 frontend; exit 1; }
+
+      - name: Roll back to the previous images
+        if: failure()
+        run: |
+          cd "$DEPLOY_DIR"
+          # This puts the old code back. A database migration that already ran is not undone.
+          for svc in backend frontend; do
+            prev_var="PREV_${svc^^}"
+            prev="${!prev_var:-}"
+            if [ -n "$prev" ]; then
+              docker tag "$prev" "ghcr.io/schultask/schultask-$svc:rollback"
+              eval "export ${svc^^}_TAG=rollback"
+            fi
+          done
+          docker compose up -d --no-deps --pull never backend frontend || true
+
+      - name: Remove old images
+        if: success()
+        run: docker image prune -f
+
+      - name: Summary
+        if: always()
+        run: |
+          cd "$DEPLOY_DIR"
+          {
+            echo "### Deploy"
+            echo "Backend tag: \`$BACKEND_TAG\`, frontend tag: \`$FRONTEND_TAG\`"
+            echo '```'
+            docker compose ps --format 'table {{.Service}}\t{{.Image}}\t{{.Status}}'
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
