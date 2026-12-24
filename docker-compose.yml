@@ -55,6 +55,12 @@ services:
       FRONTEND_ORIGIN: ${FRONTEND_ORIGIN:-http://localhost:3000}
       # Set to http://openserp:7070 together with COMPOSE_PROFILES=search to offer web search.
       OPENSERP_URL: ${OPENSERP_URL:-}
+      # AI features stay off while these are empty. In production AI_BASE_URL must be an EU-hosted service.
+      AI_BASE_URL: ${AI_BASE_URL:-}
+      AI_API_KEY: ${AI_API_KEY:-}
+      AI_MODEL: ${AI_MODEL:-}
+      # eu_hosted when AI_BASE_URL is EU-hosted; shown in the public subprocessor list.
+      AI_PROVIDER_MODE: ${AI_PROVIDER_MODE:-}
       # Outgoing mail (invites, password resets, magic links). Required in production.
       SMTP_URL: ${SMTP_URL:-}
       MAIL_FROM: ${MAIL_FROM:-Schultask <no-reply@localhost>}
