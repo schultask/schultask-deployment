@@ -1,0 +1,7 @@
+# Only for test/ingress.sh: a local backend build, and a stub in place of the frontend image.
+services:
+  backend:
+    image: ${BACKEND_IMAGE}
+  frontend:
+    image: node:22-alpine
+    command: ["node", "-e", "require('http').createServer((q, r) => r.end('frontend')).listen(3000)"]
