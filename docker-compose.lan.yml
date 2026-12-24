@@ -8,10 +8,15 @@
 #   FRONTEND_PORT=8480
 #   BACKEND_PORT=8481
 #   FRONTEND_ORIGIN=http://HOST:8480
+#   API_PUBLIC_URL=http://HOST:8481
 # The frontend image has the API address baked in when it is built. In the frontend repo, set the Actions variable
 # NEXT_PUBLIC_API_URL to http://HOST:8481 before the image is built.
 services:
   backend:
+    environment:
+      # Browsers reach the backend directly here, so no X-Forwarded-For is trusted.
+      TRUST_PROXY: ${TRUST_PROXY:-0}
+      API_PUBLIC_URL: ${API_PUBLIC_URL:-http://localhost:${BACKEND_PORT:-8481}}
     ports:
       - "${BACKEND_PORT:-8481}:3001"
   frontend:
